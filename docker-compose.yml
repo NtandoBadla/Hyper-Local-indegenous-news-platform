@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: indigenous_news_db
+    environment:
+      POSTGRES_DB: indigenous_news
+      POSTGRES_USER: newsuser
+      POSTGRES_PASSWORD: newspass123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - indigenous_news_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: indigenous_news_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - indigenous_news_network
+
+  backend:
+    build:
+      context: ./apps/backend
+      dockerfile: ../../docker/backend/Dockerfile
+    container_name: indigenous_news_backend
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: indigenous_news
+      DB_USERNAME: newsuser
+      DB_PASSWORD: newspass123
+      REDIS_HOST: redis
+      AI_SERVICE_URL: http://ai-service:8001
+    ports:
+      - "8000:80"
+    volumes:
+      - ./apps/backend:/var/www/html
+      - backend_storage:/var/www/html/storage
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - indigenous_news_network
+
+  ai-service:
+    build:
+      context: ./apps/ai-service
+      dockerfile: ../../docker/ai-service/Dockerfile
+    container_name: indigenous_news_ai
+    environment:
+      PYTHONUNBUFFERED: 1
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./apps/ai-service:/app
+    networks:
+      - indigenous_news_network
+
+  frontend:
+    build:
+      context: ./apps/frontend
+      dockerfile: ../../docker/frontend/Dockerfile
+    container_name: indigenous_news_frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:8000/api
+      REACT_APP_AI_SERVICE_URL: http://localhost:8001
+    ports:
+      - "3000:80"
+    volumes:
+      - ./apps/frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - indigenous_news_network
+
+volumes:
+  postgres_data:
+  backend_storage:
+
+networks:
+  indigenous_news_network:
+    driver: bridge
